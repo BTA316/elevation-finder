@@ -1,6 +1,7 @@
-
 streamlit
 rasterio
 numpy
 pandas
 shapely
+folium
+streamlit-folium
