@@ -2,6 +2,7 @@
 import streamlit as st
 import rasterio
 import numpy as np
+from rasterio.warp import transform
 from pathlib import Path
 
 # Page configuration
@@ -36,19 +37,57 @@ if not TIF_PATH.exists():
     st.stop()
 
 ds = load_raster()
+st.write("Raster coordinate system:", ds.crs)
 
-# Coordinate inputs
+# Coordinate system selection
 st.subheader("Enter coordinates")
 
-x = st.number_input(
-    "X coordinate",
-    value=615750
+coordinate_system = st.selectbox(
+    "Choose coordinate system",
+    ["SWEREF 99 TM", "Google Maps"]
 )
 
-y = st.number_input(
-    "Y coordinate",
-    value=6585378
-)
+if coordinate_system == "SWEREF 99 TM":
+
+    x = st.number_input(
+        "X coordinate (East)",
+        value=615750.0,
+        format="%.3f"
+    )
+
+    y = st.number_input(
+        "Y coordinate (North)",
+        value=6585378.0,
+        format="%.3f"
+    )
+
+else:
+
+    latitude = st.number_input(
+        "Latitude",
+        value=59.39130195,
+        format="%.8f"
+    )
+
+    longitude = st.number_input(
+        "Longitude",
+        value=17.03830164,
+        format="%.8f"
+    )
+    
+    x, y = transform(
+        "EPSG:4326",
+        ds.crs,
+        [longitude],
+        [latitude]
+    )
+    
+    x = x[0]
+    y = y[0]
+
+    st.info(
+        f"SWEREF 99 TM: X = {x:.3f}, Y = {y:.3f}"
+    )
 
 # Calculate elevation
 if st.button("Find Elevation", use_container_width=True):
