@@ -127,43 +127,169 @@ if st.button("Find Elevation", use_container_width=True):
         )
         
 
+
 # Batch Z
 st.divider()
 st.subheader("Batch Z - Multiple Points")
 
-st.write("Enter multiple coordinate pairs below.")
+st.write("Choose how you want to enter your coordinates.")
 
-if coordinate_system == "SWEREF 99 TM":
-    st.caption("Enter one X, Y coordinate pair per line.")
-else:
-    st.caption("Enter one Latitude, Longitude coordinate pair per line.")
-
-batch_coordinates = st.text_area(
-    "Coordinates",
-    placeholder="615761.858, 6585396.675\n615761.963, 6585397.531\n615758.329, 6585395.672",
-    height=150
+input_method = st.selectbox(
+    "Choose input method",
+    [
+        "Manual coordinates",
+        "Upload Excel file",
+        "Paste multiple coordinates"
+    ]
 )
 
+# Manual coordinates
+if input_method == "Manual coordinates":
+
+    if "batch_count" not in st.session_state:
+        st.session_state.batch_count = 1
+
+    st.write("Enter each coordinate pair separately.")
+
+    coordinate_values = []
+
+    for i in range(st.session_state.batch_count):
+
+        col1, col2 = st.columns(2)
+
+        if coordinate_system == "SWEREF 99 TM":
+            first_label = f"X{i + 1} (East)"
+            second_label = f"Y{i + 1} (North)"
+            first_default = 615750.0
+            second_default = 6585378.0
+            number_format = "%.3f"
+
+        else:
+            first_label = f"Latitude {i + 1}"
+            second_label = f"Longitude {i + 1}"
+            first_default = 59.39130195
+            second_default = 17.03830164
+            number_format = "%.8f"
+
+        with col1:
+            first_value = st.number_input(
+                first_label,
+                value=first_default,
+                format=number_format,
+                key=f"batch_first_{i}"
+            )
+
+        with col2:
+            second_value = st.number_input(
+                second_label,
+                value=second_default,
+                format=number_format,
+                key=f"batch_second_{i}"
+            )
+
+        coordinate_values.append((first_value, second_value))
+
+    if st.button("+ Add coordinate"):
+        st.session_state.batch_count += 1
+        st.rerun()
+
+# Excel upload
+elif input_method == "Upload Excel file":
+
+    uploaded_file = st.file_uploader(
+        "Upload Excel file",
+        type=["xlsx"]
+    )
+
+    if uploaded_file is not None:
+
+        try:
+            excel_df = pd.read_excel(uploaded_file)
+
+            st.write("Excel preview:")
+            st.dataframe(excel_df.head(), use_container_width=True)
+
+            if "X" in excel_df.columns and "Y" in excel_df.columns:
+                coordinate_values = list(
+                    zip(excel_df["X"], excel_df["Y"])
+                )
+            else:
+                st.error("Excel file must contain columns named X and Y.")
+                coordinate_values = []
+
+        except Exception as e:
+            st.error(f"Could not read Excel file: {e}")
+            coordinate_values = []
+
+# Paste multiple coordinates
+else:
+
+    if coordinate_system == "SWEREF 99 TM":
+        first_label = "X coordinates (one per line)"
+        second_label = "Y coordinates (one per line)"
+        first_placeholder = "615761.858\n615761.963\n615758.329"
+        second_placeholder = "6585396.675\n6585397.531\n6585395.672"
+    else:
+        first_label = "Latitude coordinates (one per line)"
+        second_label = "Longitude coordinates (one per line)"
+        first_placeholder = "59.39130195\n59.39128627"
+        second_placeholder = "17.03830164\n17.03823670"
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        first_text = st.text_area(
+            first_label,
+            placeholder=first_placeholder,
+            height=180
+        )
+
+    with col2:
+        second_text = st.text_area(
+            second_label,
+            placeholder=second_placeholder,
+            height=180
+        )
+
+    coordinate_values = []
+
+    try:
+        first_values = [
+            float(v.strip().replace(",", "."))
+            for v in first_text.splitlines() if v.strip()
+        ]
+
+        second_values = [
+            float(v.strip().replace(",", "."))
+            for v in second_text.splitlines() if v.strip()
+        ]
+
+        if first_values or second_values:
+
+            if len(first_values) != len(second_values):
+                st.error("The number of X and Y coordinates must match.")
+
+            else:
+                coordinate_values = list(zip(first_values, second_values))
+
+    except ValueError:
+        st.error("Please enter valid numeric coordinates.")
+        coordinate_values = []
+
+# Calculate Batch Z
 if st.button("Calculate Batch Z", use_container_width=True):
 
     results = []
 
-    if not batch_coordinates.strip():
-        st.warning("Please enter coordinates.")
+    if not coordinate_values:
+        st.warning("Please enter or upload coordinates.")
 
     else:
-        for line_number, line in enumerate(batch_coordinates.strip().split("\n"), start=1):
-
-            if not line.strip():
-                continue
+        for i, (first_value, second_value) in enumerate(coordinate_values, start=1):
 
             try:
-                coordinates = line.replace(";", ",").split(",")
-
-                if len(coordinates) != 2:
-                    raise ValueError
-
-                first_value, second_value = map(float, coordinates)
+                first_value = float(first_value)
+                second_value = float(second_value)
 
                 if coordinate_system == "Google Maps":
 
@@ -184,17 +310,17 @@ if st.button("Calculate Batch Z", use_container_width=True):
                 height = get_height(x_value, y_value)
 
                 results.append({
-                    "Point": line_number,
+                    "Point": i,
                     "X": round(x_value, 3),
                     "Y": round(y_value, 3),
                     "Z (m)": height
                 })
 
             except (ValueError, TypeError):
-                st.error(f"Invalid coordinates on line {line_number}.")
-                continue
+                st.error(f"Invalid coordinates for point {i}.")
 
         if results:
+
             df = pd.DataFrame(results)
 
             st.subheader("Batch Z Results")
